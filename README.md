@@ -315,10 +315,4 @@ The objective is to create a compact wireless secondary display for the Arduino 
 
 By combining embedded systems, Linux-based monitoring, wireless networking, and SPI display interfacing, the project explores how a low-cost microcontroller can act as a wireless display endpoint for a Linux-based computing platform.
 
-## Author
 
-**Madhura Kene**
-
-Electronics and Computer Engineering
-
-GitHub: https://github.com/Madhura-kene
