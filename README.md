@@ -1,24 +1,18 @@
 # ESP32-S3 WiFi Display for Arduino Uno Q
 
-A WiFi-based TFT display system built using the ESP32-S3 and a 1.8-inch ST7735 TFT display. It acts as a wireless secondary display for the Arduino Uno Q, receiving system statistics, terminal text, and raw RGB565 image frames over WiFi.
+A wireless secondary display built using an ESP32-S3 and a 1.8-inch ST7735 TFT. The project transforms a small TFT screen into a wireless system monitor, terminal, and image display for the Arduino Uno Q.
 
-The project provides three display modes on a single screen:
-
-- **System Dashboard:** Displays CPU usage, RAM usage, temperature, and IP address.
-- **Terminal Mode:** Displays text messages sent over HTTP.
-- **Image Mode:** Receives and renders RGB565 image frames through a TCP connection.
+Using WiFi, the Arduino Uno Q (Linux) sends system statistics, text messages, and RGB565 image data to the ESP32-S3, which renders the information on the TFT display.
 
 ## Features
 
-- Wireless communication between ESP32-S3 and Arduino Uno Q.
-- Real-time system statistics display.
-- HTTP-based text transmission.
-- TCP-based image frame streaming.
-- RGB565 image rendering.
-- Automatic WiFi connection with SoftAP fallback.
-- Displays the ESP32-S3 IP address for easy connectivity.
-- Landscape display orientation.
-- Lightweight communication protocol.
+- **System Dashboard:** Displays CPU usage, RAM usage, temperature, and IP address.
+- **Terminal Mode:** Receives and displays text messages over HTTP.
+- **Image Mode:** Transfers RGB565 image data over TCP.
+- **Live Monitor:** Captures the Uno Q desktop and streams changed screen rows wirelessly.
+- **Partial Frame Updates:** Transmits only modified rows to reduce unnecessary data transfer.
+- **Automatic WiFi Connection:** Connects to an existing WiFi network with SoftAP fallback.
+- **Persistent TCP Streaming:** Maintains a connection for continuous monitor updates.
 
 ## Hardware Requirements
 
@@ -27,7 +21,7 @@ The project provides three display modes on a single screen:
 | ESP32-S3 | Development board |
 | TFT Display | 1.8-inch ST7735, 128x160 |
 | Arduino Uno Q | Linux-based computing board |
-| Jumper Wires | For connections |
+| Jumper Wires | Connections |
 | USB Cable | Programming and power |
 
 ## Circuit Connections
@@ -43,294 +37,288 @@ The project provides three display modes on a single screen:
 | RES / RESET | GPIO 14 |
 | A0 / DC | GPIO 9 |
 | CS | GPIO 10 |
-| BL / Backlight | 3.3V |
+| BL | 3.3V |
 
-**Note:** The display uses SPI communication. Make sure the display voltage is compatible with the ESP32-S3.
+## Technologies Used
 
-## Software Requirements
-
-### Arduino IDE
-
-Install the following libraries through the Arduino IDE Library Manager:
-
-1. Adafruit GFX Library
-2. Adafruit ST7735 and ST7789 Library
-
-The following libraries are included with the ESP32 Arduino framework:
-
-- SPI
+- ESP32-S3
+- Arduino Uno Q
+- C++ and Python
+- Arduino IDE
 - WiFi
-- WebServer
+- HTTP and TCP/IP
+- SPI Communication
+- RGB565 Color Format
+- Adafruit GFX
+- Adafruit ST7735
+- Python Pillow
 
-### Board Configuration
+## Software Setup
 
-Select the following board configuration:
+### 1. ESP32-S3 Setup
 
-- Board: ESP32S3 Dev Module
-- Flash Mode: Appropriate for your ESP32-S3 board
-- USB CDC On Boot: Enabled if required by your board
-- Upload Speed: According to your board's capabilities
+Install the following Arduino libraries:
 
-## WiFi Configuration
+- Adafruit GFX Library
+- Adafruit ST7735 and ST7789 Library
 
-Update the WiFi credentials in the ESP32-S3 sketch:
+Select the board:
+
+```text
+ESP32S3 Dev Module
+```
+
+Configure your WiFi credentials in the ESP32 sketch:
 
 ```cpp
 const char* HOME_SSID = "YOUR_WIFI_NAME";
 const char* HOME_PASS = "YOUR_WIFI_PASSWORD";
 ```
 
-The ESP32-S3 first attempts to connect to the configured WiFi network.
+Upload the firmware to the ESP32-S3.
 
-If the connection fails within 15 seconds, it creates its own WiFi access point:
+Once connected, the TFT displays its IP address.
+
+If WiFi connection fails within 15 seconds, the ESP32-S3 creates a fallback access point:
 
 ```text
 SSID: Madhura-Screen
 Password: vinebound
 ```
 
-After connecting, the TFT displays the ESP32-S3 IP address.
+The Arduino Uno Q must connect to the same network or the fallback access point to communicate with the display.
 
-The Arduino Uno Q must be able to communicate with the ESP32-S3 over the same network, or through the ESP32-S3 access point.
+### 2. Arduino Uno Q Setup
 
-## Communication Architecture
+Transfer `unoq_sender.py` to the Arduino Uno Q.
 
-```text
-       Arduino Uno Q
-       (Linux System)
-              |
-       WiFi Communication
-              |
-       ESP32-S3 Server
-              |
-       +------+------+
-       |             |
-    HTTP Server   TCP Server
-     Port 80       Port 8080
-       |             |
-   +---+---+      RGB565 Frames
-   |       |           |
- /stats  /text         |
-   |       |           |
-   +-------+-----------+
-              |
-        ST7735 TFT
-        128 x 160
+Install Python dependencies:
+
+```bash
+sudo apt update
+sudo apt install python3 python3-pip
+pip install pillow
 ```
 
-## API Endpoints
+If the installed Linux environment uses externally managed Python packages, use a virtual environment instead.
 
-The ESP32-S3 runs an HTTP server on port `80` and a TCP server on port `8080`.
+Update the ESP32-S3 IP address inside the Python script:
+
+```python
+SCREEN_IP = "YOUR_ESP32_IP_ADDRESS"
+```
+
+Example:
+
+```python
+SCREEN_IP = "192.168.1.100"
+```
+
+## Operating Modes
 
 ### 1. System Statistics Dashboard
 
-**Endpoint:**
+Run:
 
-```http
-POST /stats?cpu=45&ram=62&temp=48&ip=192.168.1.10
+```bash
+python3 unoq_sender.py stats
 ```
 
-Displays the following information:
+The Python script collects:
 
-- CPU: CPU utilization percentage.
-- RAM: Memory utilization percentage.
-- TMP: System temperature in Celsius.
-- IP: Arduino Uno Q IP address.
+- CPU load-based usage estimate from Linux load average.
+- RAM utilization using `/proc/meminfo`.
+- Temperature from the Linux thermal zone.
+- ESP32-S3 IP address.
 
-Example using Python:
+Statistics are transmitted every 2 seconds using HTTP POST requests.
 
-```python
-import requests
-
-ESP32_IP = "192.168.1.100"
-
-url = f"http://{ESP32_IP}/stats"
-
-params = {
-    "cpu": 45,
-    "ram": 62,
-    "temp": 48,
-    "ip": "192.168.1.10"
-}
-
-response = requests.post(url, params=params)
-
-print(response.text)
-```
-
-Expected response:
+The TFT displays:
 
 ```text
-ok
+UNO Q
+
+CPU 45%
+RAM 62%
+TMP 48C
+
+192.168.1.10
 ```
 
-### 2. Terminal Text Mode
+Note: CPU utilization is an estimate based on system load average, not a direct measurement of CPU utilization. Temperature displays zero if the thermal sensor is unavailable.
 
-**Endpoint:**
+### 2. Terminal Mode
+
+Run:
+
+```bash
+python3 unoq_sender.py text "Hello from Uno Q"
+```
+
+The Python sender transmits plain text through:
 
 ```http
 POST /text
 ```
 
-The request body contains plain text that will be displayed on the TFT.
+The ESP32-S3 displays the received message in green text.
 
-Example using Python:
+The current firmware displays up to 400 characters.
 
-```python
-import requests
+### 3. Image Mode
 
-ESP32_IP = "192.168.1.100"
+Run:
 
-url = f"http://{ESP32_IP}/text"
-
-message = """UNO Q TERMINAL
-System initialized
-WiFi connected
-Services running
-"""
-
-response = requests.post(
-    url,
-    data=message,
-    headers={"Content-Type": "text/plain"}
-)
-
-print(response.text)
+```bash
+python3 unoq_sender.py image photo.jpg
 ```
 
-The ESP32-S3 displays up to the first 400 characters received.
+The Python script uses Pillow to:
 
-### 3. Image Frame Streaming
+1. Open the image.
+2. Convert it to RGB.
+3. Resize it to 160x128 pixels.
+4. Convert pixels into RGB565 format.
+5. Transmit the pixel data through TCP port 8080.
 
-Image transmission uses a raw TCP connection on port `8080`.
+**Important:** The current Python `image` function sends raw pixel data without the 4-byte header required by the ESP32 receiver. Therefore, this command is not compatible with the current receiver implementation until the sender is updated to include the frame header.
 
-**Protocol:**
+### 4. Live Desktop Monitor
 
-Each transmitted frame packet contains a 4-byte header followed by RGB565 pixel data.
+Run:
 
-| Header Field | Size | Description |
-|---|---:|---|
-| Y Start | 1 byte | Starting vertical position |
-| Height | 1 byte | Number of image rows |
-| Length | 2 bytes | Pixel data length, little-endian |
-| Pixel Data | Variable | RGB565 image data |
+```bash
+python3 unoq_sender.py monitor
+```
 
-The display supports a resolution of 160x128 in landscape orientation.
+This mode turns the TFT into a miniature wireless desktop monitor.
 
-**RGB565 Format:**
+The Python script:
 
-Each pixel uses 16 bits:
+1. Captures the Uno Q desktop using Pillow's `ImageGrab`.
+2. Resizes the screenshot to 160x128.
+3. Converts the image into RGB565.
+4. Compares the current frame with the previous frame.
+5. Identifies modified rows.
+6. Groups consecutive changed rows into blocks.
+7. Sends only changed blocks through a persistent TCP connection.
 
-- 5 bits for red.
-- 6 bits for green.
-- 5 bits for blue.
+The sender also calculates and prints the approximate frame rate.
 
-A complete 160x128 frame requires:
+Example terminal output:
+
+```text
+12.4 FPS
+14.2 FPS
+13.8 FPS
+```
+
+Actual performance depends on network conditions and processing speed.
+
+This mode requires an accessible graphical desktop session for screen capture.
+
+## Communication Architecture
+
+```text
+             Arduino Uno Q
+              Linux System
+                   |
+          Python Sender Script
+                   |
+               WiFi LAN
+                   |
+               ESP32-S3
+                   |
+          +--------+--------+
+          |                 |
+       HTTP Server       TCP Server
+        Port 80          Port 8080
+          |                 |
+     +----+----+       RGB565 Frames
+     |         |             |
+   /stats    /text        /monitor
+     |         |             |
+     +---------+-------------+
+                   |
+              ST7735 TFT
+               160x128
+```
+
+## Communication Protocol
+
+### HTTP Communication
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/stats` | POST | System statistics |
+| `/text` | POST | Terminal messages |
+
+Statistics are passed as URL query parameters.
+
+Example:
+
+```http
+POST /stats?cpu=45&ram=62&temp=48&ip=192.168.1.10
+```
+
+Text is transmitted as a plain-text request body.
+
+### TCP Image Communication
+
+The ESP32-S3 listens on port `8080`.
+
+The live monitor sends packets containing a 4-byte header followed by RGB565 pixel data.
+
+| Field | Size | Description |
+|---|---|---|
+| Y Start | 1 byte | Starting row |
+| Height | 1 byte | Number of rows |
+| Length | 2 bytes | Pixel data size, little-endian |
+| Pixel Data | Variable | RGB565 pixels |
+
+A complete 160x128 frame contains:
 
 ```text
 160 x 128 x 2 = 40,960 bytes
 ```
 
-The image data is transmitted row by row.
+The live monitor sends only changed row blocks instead of transmitting the complete frame every time.
 
-The ESP32-S3 receives the pixel data and renders it using:
+## Project Structure
 
-```cpp
-tft.drawRGBBitmap(0, y, (uint16_t*)frameBuf, 160, h);
+```text
+ESP32-UnoQ-WiFi-Display/
+|
+|-- esp32_display/
+|   |-- esp32_display.ino
+|
+|-- unoq_sender.py
+|
+|-- README.md
 ```
-
-## Display Modes
-
-| Mode | Communication | Function |
-|---|---|---|
-| Dashboard | HTTP POST | System statistics |
-| Terminal | HTTP POST | Text output |
-| Image | TCP | RGB565 image frames |
-
-Each incoming request updates the display with its corresponding content.
-
-## Project Configuration
-
-Important display settings:
-
-```cpp
-#define TFT_CS 10
-#define TFT_DC 9
-#define TFT_RST 14
-```
-
-SPI configuration:
-
-```cpp
-SPI.begin(12, -1, 11, TFT_CS);
-```
-
-Display initialization:
-
-```cpp
-tft.initR(INITR_BLACKTAB);
-tft.setRotation(1);
-tft.setSPISpeed(40000000);
-```
-
-If the display shows incorrect colors, try changing the initialization setting:
-
-```cpp
-INITR_BLACKTAB
-INITR_GREENTAB
-INITR_REDTAB
-```
-
-The correct setting depends on the ST7735 display module.
-
-## Important Notes
-
-- Both devices must have network connectivity to communicate.
-- Use the ESP32-S3 IP address when sending HTTP or TCP requests.
-- The Arduino Uno Q IP address is displayed as dashboard information.
-- The ESP32-S3 SoftAP fallback creates a separate network. The Uno Q must connect to it to communicate directly.
-- Image data must use the expected RGB565 format.
-- The current image receiver expects a frame packet with a 4-byte header.
-- The current implementation uses a fixed-size frame buffer.
-- The display dimensions and image packet dimensions must match.
 
 ## Future Improvements
 
-- Automatic system monitoring from Arduino Uno Q.
-- Live CPU, RAM, and temperature updates.
-- Scrolling terminal output.
-- Custom dashboard layouts.
-- Network connection status indicator.
-- Image compression for faster transmission.
-- Multiple dashboard themes.
-- Real-time graphical system monitoring.
-- Automatic display mode switching.
+- Fix raw image transmission compatibility.
+- Add automatic display mode switching.
+- Improve CPU utilization measurement.
+- Add terminal scrolling and formatting.
+- Implement image compression.
+- Add customizable dashboard layouts.
+- Improve frame synchronization and error handling.
+- Add configurable refresh rates.
+- Implement wireless screen mirroring optimization.
 
 ## Project Objective
 
-The objective of this project is to build a compact wireless secondary display for the Arduino Uno Q using an ESP32-S3 and an ST7735 TFT.
+The objective is to create a compact wireless secondary display for the Arduino Uno Q using an ESP32-S3 and an ST7735 TFT.
 
-Instead of relying on a traditional monitor, the system uses lightweight HTTP and TCP communication to transfer system information, text, and image data to a small embedded display.
+By combining embedded systems, Linux-based monitoring, wireless networking, and SPI display interfacing, the project explores how a low-cost microcontroller can act as a wireless display endpoint for a Linux-based computing platform.
 
-The project combines embedded systems, wireless networking, SPI display interfacing, Linux system monitoring, and data communication.
+## Author
 
-## Technologies Used
-
-- ESP32-S3
-- Arduino Uno Q
-- Arduino IDE
-- C++
-- Python
-- WiFi
-- HTTP
-- TCP/IP
-- SPI
-- RGB565
-- Adafruit GFX
-- ST7735 TFT
-
-
+**Madhura Kene**
 
 Electronics and Computer Engineering
 
-GitHub: [Madhura-kene](https://github.com/Madhura-kene)
+GitHub: https://github.com/Madhura-kene
